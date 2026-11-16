@@ -22,7 +22,9 @@ Projekt vznikol v predmete **Softvérové inžinierstvo I** na Ekonomickej unive
 - prepojenie s Google kalendárom jedným súhlasom (OAuth 2.0),
 - úloha s termínom sa automaticky zapíše do kalendára ako udalosť,
 - zmazanie úlohy odstráni aj udalosť v kalendári,
-- automatické obnovenie prístupového tokenu cez refresh token.
+- automatické obnovenie prístupového tokenu cez refresh token,
+- **simulátor Google** (míľnik W2) – bez kľúčov Google beží celé prepojenie proti lokálnemu simulátoru,
+- pri výpadku kalendárovej služby sa úloha uloží a do kalendára ju možno **zapísať znova**; opakovaný zápis nevytvorí duplicitnú udalosť.
 
 ## Ukážka
 
@@ -52,7 +54,45 @@ Keď sa vo výpise objaví `Backend beží na http://localhost:3000/api`, otvort
 - Zastavenie: `Ctrl + C`. Vymazanie všetkého aj s databázou: `docker compose down -v`.
 - Balíčky sa inštalujú aj do priečinkov projektu, takže VS Code rozpozná importy bez inštalácie Node.js.
 
-Bez kľúčov Google funguje všetko okrem tlačidla „Prepojiť Google kalendár“.
+Spustia sa štyri kontajnery: `db` (PostgreSQL), `backend` (NestJS), `frontend` (React) a `google-sim` (simulátor Google). Bez kľúčov Google sa prepojenie s kalendárom vykoná proti simulátoru – pozri nižšie.
+
+## Simulátor Google (míľnik W2)
+
+Externý systém Google (OAuth 2.0 a Calendar API) nahrádza služba `google-sim` (`google-sim/server.mjs`, bez závislostí). Prehľad simulátora je na **http://localhost:4000**:
+
+- súhlasná obrazovka s tlačidlami **Povoliť** a **Zamietnuť**,
+- rozhranie `/token` a `/calendar/v3/calendars/primary/events` s rovnakým formátom ako Google,
+- zoznam vytvorených udalostí a záznam komunikácie s backendom,
+- tlačidlo **Simulovať výpadok** – Calendar API potom odpovedá chybou 503.
+
+Režim určuje premenná `GOOGLE_MODE` v súbore `.env`: `simulator` alebo `google`. Ak nie je nastavená, použije sa simulátor vtedy, keď chýbajú `GOOGLE_CLIENT_ID` a `GOOGLE_CLIENT_SECRET`. Stav simulátora (udalosti, tokeny) je len v pamäti – po reštarte kontajnera `google-sim` sa vymaže; v databáze aplikácie však ostanú úlohy aj uložené tokeny, preto po reštarte simulátora kalendár znova prepojte.
+
+### Overené scenáre
+
+| Scenár | Postup | Výsledok |
+|---|---|---|
+| Úspešný – zápis do kalendára | Prepojiť kalendár → Povoliť → pridať úlohu s termínom | „Úloha uložená a zapísaná do kalendára.“, udalosť je v simulátore |
+| Neúspešný 1 – zamietnutý súhlas | Prepojiť kalendár → Zamietnuť | „Prístup ku kalendáru ste zamietli – kalendár nie je prepojený.“, žiadne tokeny |
+| Neúspešný 2 – výpadok kalendára | V simulátore Simulovať výpadok → pridať úlohu s termínom | úloha je uložená, pri nej „Nie je v kalendári. Zapísať znova“; po ukončení výpadku zápis prejde |
+
+## Automatizovaný test
+
+`tests/e2e.mjs` prejde scenáre v prehliadači (Playwright) proti bežiacemu `docker compose up` v režime simulátora a uloží snímky do `tests/screenshots`:
+
+```bash
+cd tests
+npm install
+npx playwright install chromium
+node e2e.mjs
+```
+
+Test overuje 12 situácií: registrácia s krátkym a platným heslom, úloha bez názvu, zamietnutý a povolený súhlas, úloha s termínom a bez termínu, výpadok kalendára, opakovaný zápis (aj to, že druhý pokus nevytvorí duplicitu), zápis cudzej úlohy (odmietnutý) a obnovenie stránky.
+
+### Obmedzenia prototypu
+
+- Prihlásenie len e-mailom a heslom (bez overenia e-mailu a bez prihlásenia účtom Google).
+- Úlohu možno zmazať, archivácia nie je. Ak pri zmazaní zlyhá odstránenie udalosti v kalendári, úloha sa aj tak zmaže a udalosť v kalendári zostane.
+- Zápis do kalendára prebieha hneď pri vytvorení úlohy; automatické opakovanie plánovačom nie je – zápis sa zopakuje tlačidlom „Zapísať znova“.
 
 ## Spustenie na mobile
 
@@ -98,9 +138,9 @@ flowchart LR
     subgraph Docker Compose
         F[frontend<br/>React + Vite] -->|/api| B[backend<br/>NestJS]
         B -->|TypeORM| D[(db<br/>PostgreSQL)]
+        B -->|GOOGLE_MODE=simulator| S[google-sim<br/>simulátor Google]
     end
-    B -->|OAuth 2.0| G1[Google OAuth]
-    B -->|REST API| G2[Google Calendar API]
+    B -->|GOOGLE_MODE=google| G1[Google OAuth + Calendar API]
 ```
 
 ## Ako funguje OAuth 2.0
@@ -167,9 +207,10 @@ erDiagram
 | `GET` | `/api/tasks` | úlohy prihláseného používateľa |
 | `POST` | `/api/tasks` | nová úloha (a udalosť v kalendári, ak má termín) |
 | `DELETE` | `/api/tasks/:id` | zmazanie úlohy aj udalosti v kalendári |
-| `GET` | `/api/google/status` | či je Google nastavený a prepojený |
+| `GET` | `/api/google/status` | či je Google nastavený a prepojený, režim (`simulator` / `google`) |
 | `GET` | `/api/google/connect` | adresa súhlasnej obrazovky Google |
-| `GET` | `/api/google/callback` | návrat z Google, výmena kódu za tokeny |
+| `GET` | `/api/google/callback` | návrat z Google, výmena kódu za tokeny (pri zamietnutí `?error=access_denied`) |
+| `POST` | `/api/tasks/:id/calendar` | opakovaný zápis úlohy do kalendára (len vlastná úloha, bez duplicít) |
 
 ## Štruktúra projektu
 
@@ -182,6 +223,10 @@ erDiagram
 │   └── google.ts      OAuth 2.0 a Google Calendar API
 ├── frontend/src/
 │   └── App.tsx        celé používateľské rozhranie
+├── google-sim/
+│   └── server.mjs     simulátor Google (OAuth 2.0 + Calendar API)
+├── tests/
+│   └── e2e.mjs        automatizovaný test scenárov (Playwright)
 ├── docs/screenshots/
 ├── docker-compose.yml
 └── .env.example

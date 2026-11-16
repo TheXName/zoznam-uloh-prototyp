@@ -1,4 +1,4 @@
-# Spustenie:  docker compose up      ->  aplikácia na http://localhost:5173
+# Spustenie:  docker compose up      ->  aplikácia na http://localhost:5173, simulátor Google na http://localhost:4000
 name: zoznam-uloh-prototyp
 
 services:
@@ -25,11 +25,27 @@ services:
       DATABASE_URL: postgres://postgres:postgres@db:5432/ulohy
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # simulator = simulátor Google (predvolené bez kľúčov), google = skutočný Google
+      GOOGLE_MODE: ${GOOGLE_MODE:-}
+      GOOGLE_SIM_URL: http://google-sim:4000          # adresa simulátora pre backend
+      GOOGLE_SIM_PUBLIC_URL: http://localhost:4000    # adresa simulátora pre prehliadač
     ports:
       - "3000:3000"
     depends_on:
       db:
         condition: service_healthy
+      google-sim:
+        condition: service_started
+
+  # Simulátor externého systému Google (OAuth 2.0 + Calendar API) – http://localhost:4000
+  google-sim:
+    image: node:22-alpine
+    working_dir: /app
+    command: node server.mjs
+    volumes:
+      - ./google-sim:/app
+    ports:
+      - "4000:4000"
 
   frontend:
     image: node:22-alpine

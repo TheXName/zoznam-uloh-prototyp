@@ -116,7 +116,7 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
 
 function Tasks({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [google, setGoogle] = useState({ configured: false, connected: false });
+  const [google, setGoogle] = useState({ configured: false, connected: false, mode: 'google', calendarUrl: '' });
   const [message, setMessage] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -130,6 +130,7 @@ function Tasks({ user, onLogout }: { user: User; onLogout: () => void }) {
     // návrat zo stránky Google po udelení súhlasu
     const result = new URLSearchParams(location.search).get('google');
     if (result === 'ok') setMessage('Google kalendár je prepojený.');
+    if (result === 'zamietnute') setMessage('Prístup ku kalendáru ste zamietli – kalendár nie je prepojený.');
     if (result === 'chyba') setMessage('Prepojenie s Google kalendárom sa nepodarilo.');
     if (result) history.replaceState(null, '', '/');
   }, []);
@@ -153,14 +154,29 @@ function Tasks({ user, onLogout }: { user: User; onLogout: () => void }) {
       });
       setMessage(
         task.calendarError
-          ? `Úloha uložená, ale do kalendára sa nezapísala: ${task.calendarError}`
+          ? `Úloha uložená, ale do kalendára sa nezapísala: ${task.calendarError}. Zápis môžete zopakovať pri úlohe.`
           : task.googleEventId
-            ? 'Úloha uložená a zapísaná do Google kalendára.'
+            ? 'Úloha uložená a zapísaná do kalendára.'
             : 'Úloha uložená.',
       );
       setTitle('');
       setDescription('');
       setDueAt('');
+      load();
+    } catch (err) {
+      setMessage((err as Error).message);
+    }
+  }
+
+  /** Opakovaný zápis úlohy do kalendára (po výpadku kalendárovej služby) */
+  async function resendTask(id: string) {
+    try {
+      const task = await api<Task>('POST', `/tasks/${id}/calendar`);
+      setMessage(
+        task.calendarError
+          ? `Do kalendára sa úloha znova nezapísala: ${task.calendarError}.`
+          : 'Úloha je zapísaná do kalendára.',
+      );
       load();
     } catch (err) {
       setMessage((err as Error).message);
@@ -184,7 +200,7 @@ function Tasks({ user, onLogout }: { user: User; onLogout: () => void }) {
 
       <section className="card google">
         <div>
-          <h2>Google kalendár</h2>
+          <h2>Google kalendár{google.mode === 'simulator' && ' (simulátor)'}</h2>
           <p className="muted">
             {!google.configured
               ? 'Na serveri chýba GOOGLE_CLIENT_ID a GOOGLE_CLIENT_SECRET (pozri README).'
@@ -193,6 +209,11 @@ function Tasks({ user, onLogout }: { user: User; onLogout: () => void }) {
                 : 'Po prepojení sa úlohy s termínom zapíšu do vášho Google kalendára.'}
           </p>
         </div>
+        {google.connected && google.calendarUrl && (
+          <a href={google.calendarUrl} target="_blank" rel="noreferrer">
+            Otvoriť kalendár
+          </a>
+        )}
         <button className={google.connected ? '' : 'primary'} onClick={connectGoogle} disabled={!google.configured}>
           {google.connected ? 'Prepojiť znova' : 'Prepojiť Google kalendár'}
         </button>
@@ -227,8 +248,16 @@ function Tasks({ user, onLogout }: { user: User; onLogout: () => void }) {
               {t.description && <p>{t.description}</p>}
               <small className="muted">
                 {t.dueAt ? new Date(t.dueAt).toLocaleString('sk-SK') : 'bez termínu'}
-                {t.googleEventId && ' · v Google kalendári'}
+                {t.googleEventId && ' · v kalendári'}
               </small>
+              {t.dueAt && !t.googleEventId && google.connected && (
+                <small className="warning">
+                  Nie je v kalendári.{' '}
+                  <button className="link" onClick={() => resendTask(t.id)}>
+                    Zapísať znova
+                  </button>
+                </small>
+              )}
             </div>
             <button className="link danger" onClick={() => deleteTask(t.id)}>
               Zmazať
