@@ -1,6 +1,8 @@
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { existsSync } from 'node:fs';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthController, AuthGuard } from './auth';
@@ -27,9 +29,12 @@ const entities = [User, Task, GoogleAccount];
 class AppModule {}
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.setGlobalPrefix('api');
-  await app.listen(3000);
+  // Nasadenie mimo PC: backend posiela aj zostavený frontend (priečinok public), takže stačí jedna webová služba
+  const web = process.env.STATIC_DIR ?? 'public';
+  if (existsSync(web)) app.useStaticAssets(web);
+  await app.listen(Number(process.env.PORT ?? 3000));
   console.log('Backend beží na http://localhost:3000/api');
 }
 bootstrap();

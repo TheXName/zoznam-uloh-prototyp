@@ -1,0 +1,25 @@
+# Zostavenie a automatizované testy pri každom push (zostaviť systém „na jeden krát“)
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: ulohy }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/ulohy
+      GOOGLE_MODE: simulator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd frontend && npm ci && npm run build
+      - run: cd backend && npm ci && npm run build
+      - run: node google-sim/server.mjs &
+      - run: cd backend && node dist/main.js &
+      - run: for i in $(seq 60); do curl -s localhost:3000/api >/dev/null && curl -s localhost:4000/api/state >/dev/null && break; sleep 1; done
+      - run: node --test tests/api.test.mjs

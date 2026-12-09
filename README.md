@@ -94,6 +94,20 @@ Test overuje 12 situácií: registrácia s krátkym a platným heslom, úloha be
 - Úlohu možno zmazať, archivácia nie je. Ak pri zmazaní zlyhá odstránenie udalosti v kalendári, úloha sa aj tak zmaže a udalosť v kalendári zostane.
 - Zápis do kalendára prebieha hneď pri vytvorení úlohy; automatické opakovanie plánovačom nie je – zápis sa zopakuje tlačidlom „Zapísať znova“.
 
+## Automatizované testy bez GUI (míľnik W3)
+
+`tests/api.test.mjs` volá priamo REST API backendu a simulátor Google (OAuth 2.0 prejde bez prehliadača). Nepotrebuje žiadne balíčky – stačí Node.js 22 a bežiaci `docker compose up`:
+
+```bash
+node --test tests/api.test.mjs
+```
+
+Overuje 12 prípadov (TA-01 – TA-12): registráciu (UC.01), prihlásenie (UC.02), vytvorenie úlohy (UC.03), zamietnutý a povolený súhlas (UC.13), zápis do kalendára, výpadok a opakovaný zápis bez duplicity (UC.14) a zmazanie úlohy s udalosťou (UC.09). Rovnaké testy spúšťa GitHub Actions pri každom `push` (`.github/workflows/ci.yml`).
+
+## Nasadenie mimo počítača (míľnik W3)
+
+`Dockerfile` zostaví frontend aj backend do jedného obrazu – backend posiela aj stránku aplikácie, takže aplikácia je jedna webová služba. `render.yaml` je Blueprint pre [Render](https://render.com): **New + → Blueprint → tento repozitár** vytvorí databázu PostgreSQL, aplikáciu a simulátor Google. Po prvom nasadení skontrolujte v nastaveniach služby adresy `FRONTEND_URL`, `GOOGLE_REDIRECT_URI` a `GOOGLE_SIM_*` podľa adries, ktoré Render pridelil.
+
 ## Spustenie na mobile
 
 Aplikácia beží na počítači, telefón ju otvorí v prehliadači cez lokálnu sieť.

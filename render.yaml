@@ -1,0 +1,37 @@
+# Nasadenie na Render.com jedným krokom: New + → Blueprint → vybrať tento repozitár.
+# Vytvorí databázu PostgreSQL, aplikáciu (backend + frontend) a simulátor Google.
+databases:
+  - name: zoznam-uloh-db
+    plan: free
+    databaseName: ulohy
+
+services:
+  - type: web
+    name: zoznam-uloh
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: zoznam-uloh-db, property: connectionString }
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GOOGLE_MODE
+        value: simulator
+      # verejné adresy služieb (doplniť podľa adries, ktoré Render pridelí)
+      - key: FRONTEND_URL
+        value: https://zoznam-uloh.onrender.com
+      - key: GOOGLE_REDIRECT_URI
+        value: https://zoznam-uloh.onrender.com/api/google/callback
+      - key: GOOGLE_SIM_URL
+        value: https://zoznam-uloh-google-sim.onrender.com
+      - key: GOOGLE_SIM_PUBLIC_URL
+        value: https://zoznam-uloh-google-sim.onrender.com
+
+  - type: web
+    name: zoznam-uloh-google-sim
+    runtime: node
+    plan: free
+    rootDir: google-sim
+    buildCommand: echo "bez zavislosti"
+    startCommand: node server.mjs
