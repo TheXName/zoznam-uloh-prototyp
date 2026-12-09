@@ -102,7 +102,7 @@ Test overuje 12 situácií: registrácia s krátkym a platným heslom, úloha be
 node --test tests/api.test.mjs
 ```
 
-Overuje 12 prípadov (TA-01 – TA-12): registráciu (UC.01), prihlásenie (UC.02), vytvorenie úlohy (UC.03), zamietnutý a povolený súhlas (UC.13), zápis do kalendára, výpadok a opakovaný zápis bez duplicity (UC.14) a zmazanie úlohy s udalosťou (UC.09). Rovnaké testy spúšťa GitHub Actions pri každom `push` (`.github/workflows/ci.yml`).
+Overuje 33 prípadov (TA-01 – TA-33) vrátane chýb používateľa a hraničných prípadov: registráciu (UC.01), prihlásenie (UC.02), vytvorenie a zoznam úloh (UC.03, UC.05), zmazanie úlohy s udalosťou (UC.09), povolený, zamietnutý a podvrhnutý súhlas (UC.13), zápis do kalendára, výpadok a opakovaný zápis bez duplicity (UC.14). Názov každého testu odkazuje na krok alebo vetvu testovacieho prípadu v dokumentácii (napr. „TA-02 · TC-01/1a“). Rovnaké testy spúšťa GitHub Actions pri každom `push` (`.github/workflows/ci.yml`).
 
 ## Nasadenie mimo počítača (míľnik W3)
 
